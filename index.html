@@ -1,0 +1,1172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cognigraph — Personal Knowledge Graph</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<style>
+:root {
+  --bg: #0f1117;
+  --bg2: #161922;
+  --bg3: #1e2230;
+  --text: #e4e6ef;
+  --text2: #9ca0b0;
+  --accent: #6c5ce7;
+  --accent2: #a29bfe;
+  --accent3: #00cec9;
+  --border: #2d3148;
+  --danger: #ff6b6b;
+  --success: #51cf66;
+  --shadow: rgba(0,0,0,0.4);
+  --node-default: #6c5ce7;
+  --node-hover: #a29bfe;
+  --link-color: rgba(108,92,231,0.3);
+  --font: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --mono: 'SF Mono', 'Cascadia Code', 'Fira Code', monospace;
+  --radius: 10px;
+}
+.light {
+  --bg: #f8f9fc;
+  --bg2: #ffffff;
+  --bg3: #eef0f6;
+  --text: #1a1c2e;
+  --text2: #6b7089;
+  --border: #d8dae5;
+  --shadow: rgba(0,0,0,0.08);
+  --link-color: rgba(108,92,231,0.2);
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+body {
+  font-family: var(--font);
+  background: var(--bg);
+  color: var(--text);
+  height: 100vh;
+  overflow: hidden;
+  transition: background 0.3s, color 0.3s;
+}
+/* Header */
+header {
+  height: 52px;
+  background: var(--bg2);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  padding: 0 16px;
+  gap: 12px;
+  z-index: 100;
+  position: relative;
+}
+.logo {
+  font-size: 18px;
+  font-weight: 700;
+  background: linear-gradient(135deg, var(--accent), var(--accent3));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  letter-spacing: -0.5px;
+  white-space: nowrap;
+}
+.logo span { font-weight: 400; opacity: 0.7; }
+.search-box {
+  flex: 1;
+  max-width: 400px;
+  position: relative;
+}
+.search-box input {
+  width: 100%;
+  padding: 7px 12px 7px 34px;
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  font-size: 13px;
+  outline: none;
+  transition: border-color 0.2s;
+}
+.search-box input:focus { border-color: var(--accent); }
+.search-box svg {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 16px;
+  height: 16px;
+  stroke: var(--text2);
+}
+.search-results {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  margin-top: 4px;
+  max-height: 300px;
+  overflow-y: auto;
+  display: none;
+  z-index: 200;
+  box-shadow: 0 8px 24px var(--shadow);
+}
+.search-results.show { display: block; }
+.search-result-item {
+  padding: 8px 14px;
+  cursor: pointer;
+  font-size: 13px;
+  border-bottom: 1px solid var(--border);
+}
+.search-result-item:hover { background: var(--bg3); }
+.search-result-item:last-child { border-bottom: none; }
+.header-actions { display: flex; gap: 6px; margin-left: auto; }
+.btn {
+  padding: 6px 14px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--bg3);
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  transition: all 0.15s;
+  white-space: nowrap;
+}
+.btn:hover { border-color: var(--accent); background: var(--bg2); }
+.btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.btn-primary:hover { background: var(--accent2); }
+.btn-icon {
+  padding: 6px 8px;
+  min-width: 32px;
+  justify-content: center;
+}
+.btn svg { width: 14px; height: 14px; }
+/* Main Layout */
+.main {
+  display: flex;
+  height: calc(100vh - 52px);
+}
+/* Graph Panel */
+.graph-panel {
+  flex: 1;
+  position: relative;
+  background: var(--bg);
+  overflow: hidden;
+}
+.graph-panel svg {
+  width: 100%;
+  height: 100%;
+}
+.graph-stats {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  font-size: 11px;
+  color: var(--text2);
+  background: var(--bg2);
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+}
+.graph-controls {
+  position: absolute;
+  bottom: 12px;
+  right: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.graph-controls button {
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg2);
+  color: var(--text);
+  cursor: pointer;
+  font-size: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.graph-controls button:hover { border-color: var(--accent); }
+/* Side Panel */
+.side-panel {
+  width: 420px;
+  min-width: 350px;
+  background: var(--bg2);
+  border-left: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.panel-tabs {
+  display: flex;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg2);
+}
+.panel-tab {
+  flex: 1;
+  padding: 10px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text2);
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  transition: all 0.15s;
+}
+.panel-tab:hover { color: var(--text); }
+.panel-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+/* Entry List */
+.entry-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px;
+}
+.entry-card {
+  padding: 10px 12px;
+  background: var(--bg3);
+  border-radius: 8px;
+  margin-bottom: 6px;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: all 0.15s;
+}
+.entry-card:hover { border-color: var(--accent); }
+.entry-card.active { border-color: var(--accent); background: rgba(108,92,231,0.1); }
+.entry-card h3 {
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 3px;
+}
+.entry-card p {
+  font-size: 11px;
+  color: var(--text2);
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.entry-card .meta {
+  display: flex;
+  gap: 8px;
+  margin-top: 5px;
+  font-size: 10px;
+  color: var(--text2);
+}
+.entry-card .link-count {
+  color: var(--accent2);
+}
+/* Editor */
+.editor-panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.editor-header {
+  padding: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.editor-title {
+  width: 100%;
+  background: transparent;
+  border: none;
+  color: var(--text);
+  font-size: 18px;
+  font-weight: 700;
+  outline: none;
+  font-family: var(--font);
+}
+.editor-title::placeholder { color: var(--text2); }
+.editor-body {
+  flex: 1;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.editor-textarea {
+  flex: 1;
+  padding: 12px;
+  background: transparent;
+  border: none;
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.7;
+  resize: none;
+  outline: none;
+  font-family: var(--mono);
+  tab-size: 2;
+}
+.editor-textarea::placeholder { color: var(--text2); }
+.editor-footer {
+  padding: 8px 12px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--text2);
+}
+.editor-footer .actions { display: flex; gap: 6px; }
+/* Reader View */
+.reader-view {
+  flex: 1;
+  overflow-y: auto;
+  padding: 20px;
+  display: none;
+}
+.reader-view h1 {
+  font-size: 22px;
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+.reader-meta {
+  font-size: 11px;
+  color: var(--text2);
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.reader-content {
+  font-size: 14px;
+  line-height: 1.8;
+}
+.reader-content p { margin-bottom: 12px; }
+.reader-content a.wiki-link {
+  color: var(--accent2);
+  text-decoration: none;
+  border-bottom: 1px dashed var(--accent2);
+  cursor: pointer;
+}
+.reader-content a.wiki-link:hover { color: var(--accent); border-bottom-style: solid; }
+.reader-content a.wiki-link.broken {
+  color: var(--danger);
+  border-bottom-color: var(--danger);
+}
+.reader-content strong { font-weight: 600; }
+.reader-content em { font-style: italic; }
+.reader-content code {
+  background: var(--bg3);
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-family: var(--mono);
+  font-size: 12px;
+}
+.reader-backlinks {
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+.reader-backlinks h3 {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text2);
+  margin-bottom: 8px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+.backlink-item {
+  padding: 6px 10px;
+  background: var(--bg3);
+  border-radius: 6px;
+  margin-bottom: 4px;
+  font-size: 12px;
+  cursor: pointer;
+  color: var(--accent2);
+}
+.backlink-item:hover { background: rgba(108,92,231,0.15); }
+/* Tooltip */
+.tooltip {
+  position: absolute;
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 14px;
+  max-width: 260px;
+  box-shadow: 0 8px 24px var(--shadow);
+  pointer-events: none;
+  z-index: 300;
+  display: none;
+}
+.tooltip h4 { font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+.tooltip p { font-size: 11px; color: var(--text2); line-height: 1.4; }
+/* Modal */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.6);
+  z-index: 500;
+  display: none;
+  align-items: center;
+  justify-content: center;
+}
+.modal-overlay.show { display: flex; }
+.modal {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 24px;
+  width: 500px;
+  max-width: 90vw;
+  max-height: 80vh;
+  overflow-y: auto;
+}
+.modal h2 { font-size: 16px; margin-bottom: 14px; }
+.modal textarea {
+  width: 100%;
+  min-height: 200px;
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 12px;
+  resize: vertical;
+  outline: none;
+}
+.modal .modal-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+  justify-content: flex-end;
+}
+/* Empty State */
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: var(--text2);
+  text-align: center;
+  padding: 40px;
+}
+.empty-state svg { width: 48px; height: 48px; margin-bottom: 12px; opacity: 0.4; }
+.empty-state h3 { font-size: 15px; margin-bottom: 6px; color: var(--text); }
+.empty-state p { font-size: 12px; line-height: 1.5; }
+/* Node styles */
+.node circle {
+  cursor: pointer;
+  transition: r 0.2s;
+}
+.node text {
+  font-size: 10px;
+  fill: var(--text);
+  pointer-events: none;
+  font-family: var(--font);
+  text-anchor: middle;
+}
+.link {
+  stroke: var(--link-color);
+  stroke-width: 1.5;
+}
+/* Scrollbar */
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--text2); }
+/* Responsive */
+@media (max-width: 768px) {
+  .main { flex-direction: column; }
+  .graph-panel { height: 40vh; }
+  .side-panel { width: 100%; min-width: unset; border-left: none; border-top: 1px solid var(--border); }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">Cognigraph<span>.wiki</span></div>
+  <div class="search-box">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+    <input type="text" id="searchInput" placeholder="Search entries... (Ctrl+K)" autocomplete="off">
+    <div class="search-results" id="searchResults"></div>
+  </div>
+  <div class="header-actions">
+    <button class="btn btn-primary" id="newEntryBtn" title="New Entry (Ctrl+N)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+      New
+    </button>
+    <button class="btn btn-icon" id="importBtn" title="Import JSON">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7,10 12,15 17,10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+    </button>
+    <button class="btn btn-icon" id="exportBtn" title="Export JSON">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17,8 12,3 7,8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+    </button>
+    <button class="btn btn-icon" id="themeBtn" title="Toggle Theme">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+    </button>
+  </div>
+</header>
+
+<div class="main">
+  <div class="graph-panel" id="graphPanel">
+    <svg id="graphSvg"></svg>
+    <div class="graph-stats" id="graphStats">0 entries · 0 connections</div>
+    <div class="graph-controls">
+      <button id="zoomInBtn" title="Zoom In">+</button>
+      <button id="zoomOutBtn" title="Zoom Out">−</button>
+      <button id="zoomResetBtn" title="Reset View">⊙</button>
+    </div>
+  </div>
+
+  <div class="side-panel">
+    <div class="panel-tabs">
+      <div class="panel-tab active" data-tab="browse">Browse</div>
+      <div class="panel-tab" data-tab="editor">Editor</div>
+      <div class="panel-tab" data-tab="reader">Reader</div>
+    </div>
+
+    <div id="browsePanel" class="entry-list">
+      <div class="empty-state" id="emptyBrowse">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+        <h3>No entries yet</h3>
+        <p>Click "New" to create your first knowledge entry and start building your personal graph.</p>
+      </div>
+    </div>
+
+    <div id="editorPanel" class="editor-panel" style="display:none;">
+      <div class="editor-header">
+        <input type="text" class="editor-title" id="editorTitle" placeholder="Entry title...">
+      </div>
+      <div class="editor-body">
+        <textarea class="editor-textarea" id="editorContent" placeholder="Write your knowledge here...&#10;&#10;Use [[Double Brackets]] to link to other entries.&#10;Use **bold**, *italic*, and `code` for formatting."></textarea>
+      </div>
+      <div class="editor-footer">
+        <span id="editorMeta"></span>
+        <div class="actions">
+          <button class="btn" id="deleteEntryBtn" style="color:var(--danger);border-color:var(--danger);">Delete</button>
+          <button class="btn btn-primary" id="saveEntryBtn">Save</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="readerPanel" class="reader-view" style="display:none;"></div>
+  </div>
+</div>
+
+<div class="tooltip" id="tooltip">
+  <h4 id="tooltipTitle"></h4>
+  <p id="tooltipText"></p>
+</div>
+
+<div class="modal-overlay" id="importModal">
+  <div class="modal">
+    <h2>Import Knowledge Base</h2>
+    <textarea id="importData" placeholder="Paste JSON data here..."></textarea>
+    <div class="modal-actions">
+      <button class="btn" id="cancelImport">Cancel</button>
+      <button class="btn btn-primary" id="confirmImport">Import</button>
+    </div>
+  </div>
+</div>
+
+<input type="file" id="fileInput" accept=".json" style="display:none">
+
+<script>
+// ===== STATE =====
+const STATE = {
+  entries: {},
+  activeEntryId: null,
+  editingEntryId: null,
+  activeTab: 'browse'
+};
+
+// ===== STARTER DATA =====
+const STARTER_ENTRIES = [
+  {
+    title: "Knowledge Graph",
+    content: "A **knowledge graph** is a structured representation of information that connects entities through relationships. Unlike traditional databases, knowledge graphs emphasize the *connections* between pieces of information.\n\nKey concepts:\n- Nodes represent entities or concepts\n- Edges represent relationships\n- Properties provide additional context\n\nPopular implementations include [[Google Knowledge Graph]], [[Wikidata]], and personal tools like [[Obsidian]] and this app, Cognigraph.\n\nRelated: [[Graph Theory]], [[Personal Knowledge Management]]"
+  },
+  {
+    title: "Personal Knowledge Management",
+    content: "Personal Knowledge Management (PKM) is the practice of collecting, organizing, and sharing knowledge for personal use. It's about building a **second brain** that helps you think better.\n\nPopular methods include:\n- Zettelkasten (slip-box method)\n- PARA (Projects, Areas, Resources, Archives)\n- Evergreen notes\n\nTools in this space include [[Obsidian]], [[Roam Research]], and [[TiddlyWiki]]. The key insight is that connections between notes are as valuable as the notes themselves — which is why a [[Knowledge Graph]] visualization is so powerful.\n\nSee also: [[Zettelkasten Method]]"
+  },
+  {
+    title: "Graph Theory",
+    content: "Graph theory is the mathematical study of graphs — structures made up of **vertices** (nodes) connected by **edges** (links).\n\nFundamental concepts:\n- Directed vs undirected graphs\n- Weighted edges\n- Traversal algorithms (BFS, DFS)\n- Shortest path (Dijkstra, A*)\n\nGraph theory underpins many technologies: social networks, routing algorithms, recommendation engines, and [[Knowledge Graph]] systems.\n\nEuler's 1736 paper on the Seven Bridges of Konigsberg is considered the origin of graph theory.\n\nRelated: [[Force-Directed Layout]]"
+  },
+  {
+    title: "Force-Directed Layout",
+    content: "A force-directed layout is a graph drawing algorithm that positions nodes using a physics simulation. Nodes repel each other (like charged particles) while edges act as springs pulling connected nodes together.\n\nThis is the algorithm Cognigraph uses to render your [[Knowledge Graph]]. It's implemented using **D3.js** and provides:\n- Natural clustering of related topics\n- Interactive dragging of nodes\n- Automatic arrangement without manual positioning\n\nThe simulation runs forces including:\n- `forceLink` — spring force along edges\n- `forceManyBody` — electrostatic repulsion\n- `forceCenter` — gravity toward center\n\nSee: [[Graph Theory]], [[D3.js]]"
+  },
+  {
+    title: "D3.js",
+    content: "D3.js (Data-Driven Documents) is a JavaScript library for creating dynamic, interactive data visualizations in the browser. It binds data to DOM elements and applies data-driven transformations.\n\nD3 is used in Cognigraph to render the [[Force-Directed Layout]] of the [[Knowledge Graph]]. Key D3 modules used:\n- `d3-force` for the physics simulation\n- `d3-zoom` for pan and zoom\n- `d3-selection` for DOM manipulation\n- `d3-drag` for interactive node dragging\n\nCreated by Mike Bostock in 2011, D3 remains one of the most powerful visualization libraries available."
+  },
+  {
+    title: "Obsidian",
+    content: "Obsidian is a popular [[Personal Knowledge Management]] tool that stores notes as plain Markdown files on your local filesystem.\n\nKey features:\n- `[[Wiki links]]` between notes\n- Graph view showing note connections (similar to Cognigraph's [[Knowledge Graph]])\n- Plugin ecosystem with 1000+ community plugins\n- Local-first — your data stays on your machine\n\nObsidian popularized the idea of treating your notes as a network rather than a hierarchy. This concept directly inspired tools like Cognigraph.\n\nSee also: [[Roam Research]], [[Zettelkasten Method]]"
+  },
+  {
+    title: "Roam Research",
+    content: "Roam Research is a web-based note-taking tool built around bidirectional linking and block-level references. It pioneered many features now common in [[Personal Knowledge Management]] tools.\n\nKey innovations:\n- Block references (transcluding content)\n- Daily notes as the default entry point\n- Bidirectional `[[backlinks]]`\n- Outliner-based structure\n\nWhile Roam was one of the first tools to popularize the [[Knowledge Graph]] approach to note-taking, alternatives like [[Obsidian]] have since gained larger user bases.\n\nRelated: [[Zettelkasten Method]]"
+  },
+  {
+    title: "Zettelkasten Method",
+    content: "The Zettelkasten (German for \"slip box\") is a [[Personal Knowledge Management]] method developed by sociologist Niklas Luhmann, who used it to write over 70 books and 400 articles.\n\nCore principles:\n- Each note contains **one idea** (atomicity)\n- Notes are connected by links, not folders\n- Every new note should connect to existing notes\n- Use your own words (elaboration)\n\nLuhmann's physical Zettelkasten contained ~90,000 index cards. Modern tools like [[Obsidian]] and [[Roam Research]] implement digital versions of this system.\n\nThe method emphasizes that value comes from *connections* between ideas — exactly what a [[Knowledge Graph]] visualizes."
+  },
+  {
+    title: "Wikidata",
+    content: "Wikidata is a free, collaborative [[Knowledge Graph]] operated by the Wikimedia Foundation. It serves as a central storage for structured data used by Wikipedia and other Wikimedia projects.\n\nWikidata contains over 100 million items, each representing a concept and connected through typed relationships (properties).\n\nExample: The item for \"Albert Einstein\" links to \"physicist\" (occupation), \"Germany\" (country of citizenship), and \"Theory of Relativity\" (notable work).\n\nWikidata demonstrates the power of [[Graph Theory]] at massive scale."
+  },
+  {
+    title: "Google Knowledge Graph",
+    content: "The Google Knowledge Graph is a massive [[Knowledge Graph]] used by Google to enhance search results with structured information panels.\n\nLaunched in 2012, it contains billions of facts about people, places, and things. When you search for a famous person and see a sidebar with their biography, photo, and related people — that's the Knowledge Graph in action.\n\nGoogle's approach shows how [[Graph Theory]] and knowledge representation can transform information retrieval at scale.\n\nSee also: [[Wikidata]], [[Knowledge Graph]]"
+  },
+  {
+    title: "TiddlyWiki",
+    content: "TiddlyWiki is a unique non-linear personal web notebook — a single HTML file that contains its own editing interface and content. Created by Jeremy Ruston in 2004, it's one of the oldest [[Personal Knowledge Management]] tools still in active use.\n\nNotable qualities:\n- Self-contained in a single HTML file\n- Highly customizable with plugins and themes\n- No server required\n- Active community for 20+ years\n\nTiddlyWiki inspired many modern tools including [[Obsidian]] and indirectly influenced the design of Cognigraph.\n\nRelated: [[Knowledge Graph]], [[Zettelkasten Method]]"
+  }
+];
+
+// ===== UTILITY FUNCTIONS =====
+function generateId() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+}
+
+function extractWikiLinks(content) {
+  const matches = content.match(/\[\[([^\]]+)\]\]/g) || [];
+  return [...new Set(matches.map(m => m.slice(2, -2)))];
+}
+
+function findEntryByTitle(title) {
+  const lower = title.toLowerCase();
+  return Object.values(STATE.entries).find(e => e.title.toLowerCase() === lower);
+}
+
+function getBacklinks(entryId) {
+  const entry = STATE.entries[entryId];
+  if (!entry) return [];
+  const titleLower = entry.title.toLowerCase();
+  return Object.values(STATE.entries).filter(e =>
+    e.id !== entryId && extractWikiLinks(e.content).some(l => l.toLowerCase() === titleLower)
+  );
+}
+
+function getSnippet(content, maxLen) {
+  return content.replace(/\[\[([^\]]+)\]\]/g, '$1').replace(/[*`#]/g, '').slice(0, maxLen || 100);
+}
+
+function formatDate(ts) {
+  return new Date(ts).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+// ===== PERSISTENCE =====
+function saveState() {
+  try { localStorage.setItem('cognigraph_entries', JSON.stringify(STATE.entries)); } catch(e) {}
+}
+
+function loadState() {
+  try {
+    const data = localStorage.getItem('cognigraph_entries');
+    if (data) {
+      STATE.entries = JSON.parse(data);
+      return Object.keys(STATE.entries).length > 0;
+    }
+  } catch(e) {}
+  return false;
+}
+
+function loadStarter() {
+  STARTER_ENTRIES.forEach(e => {
+    const id = generateId();
+    STATE.entries[id] = {
+      id, title: e.title, content: e.content,
+      created: Date.now() - Math.random() * 86400000 * 30,
+      updated: Date.now()
+    };
+  });
+  saveState();
+}
+
+// ===== GRAPH =====
+let simulation, svg, g, linkGroup, nodeGroup, zoom;
+
+function initGraph() {
+  const container = document.getElementById('graphPanel');
+  svg = d3.select('#graphSvg');
+
+  const defs = svg.append('defs');
+  const gradient = defs.append('radialGradient').attr('id', 'nodeGlow');
+  gradient.append('stop').attr('offset', '0%').attr('stop-color', 'var(--accent)').attr('stop-opacity', 0.4);
+  gradient.append('stop').attr('offset', '100%').attr('stop-color', 'var(--accent)').attr('stop-opacity', 0);
+
+  g = svg.append('g');
+  linkGroup = g.append('g').attr('class', 'links');
+  nodeGroup = g.append('g').attr('class', 'nodes');
+
+  zoom = d3.zoom()
+    .scaleExtent([0.2, 4])
+    .on('zoom', (event) => g.attr('transform', event.transform));
+  svg.call(zoom);
+
+  simulation = d3.forceSimulation()
+    .force('link', d3.forceLink().id(d => d.id).distance(80).strength(0.5))
+    .force('charge', d3.forceManyBody().strength(-200))
+    .force('center', d3.forceCenter())
+    .force('collision', d3.forceCollide().radius(30))
+    .on('tick', ticked);
+
+  updateGraphCenter();
+  window.addEventListener('resize', updateGraphCenter);
+}
+
+function updateGraphCenter() {
+  const rect = document.getElementById('graphPanel').getBoundingClientRect();
+  simulation.force('center', d3.forceCenter(rect.width / 2, rect.height / 2));
+  simulation.alpha(0.1).restart();
+}
+
+function getGraphData() {
+  const nodes = Object.values(STATE.entries).map(e => ({
+    id: e.id, title: e.title,
+    linkCount: extractWikiLinks(e.content).length + getBacklinks(e.id).length
+  }));
+  const nodeIds = new Set(nodes.map(n => n.id));
+  const links = [];
+  const seen = new Set();
+
+  Object.values(STATE.entries).forEach(entry => {
+    extractWikiLinks(entry.content).forEach(linkTitle => {
+      const target = findEntryByTitle(linkTitle);
+      if (target && nodeIds.has(target.id)) {
+        const key = [entry.id, target.id].sort().join('-');
+        if (!seen.has(key)) {
+          seen.add(key);
+          links.push({ source: entry.id, target: target.id });
+        }
+      }
+    });
+  });
+
+  return { nodes, links };
+}
+
+function updateGraph() {
+  const { nodes, links } = getGraphData();
+
+  // Stats
+  document.getElementById('graphStats').textContent =
+    `${nodes.length} entries · ${links.length} connections`;
+
+  // Links
+  const link = linkGroup.selectAll('line').data(links, d => d.source.id || d.source + '-' + (d.target.id || d.target));
+  link.exit().remove();
+  const linkEnter = link.enter().append('line').attr('class', 'link');
+  const linkMerged = linkEnter.merge(link);
+
+  // Nodes
+  const node = nodeGroup.selectAll('g.node').data(nodes, d => d.id);
+  node.exit().remove();
+
+  const nodeEnter = node.enter().append('g').attr('class', 'node');
+
+  nodeEnter.append('circle')
+    .attr('r', 0)
+    .attr('fill', 'var(--node-default)')
+    .attr('stroke', 'var(--bg)')
+    .attr('stroke-width', 2)
+    .transition().duration(300)
+    .attr('r', d => 6 + Math.min(d.linkCount * 2, 12));
+
+  nodeEnter.append('text')
+    .attr('dy', d => -(10 + Math.min(d.linkCount * 2, 12)))
+    .text(d => d.title.length > 20 ? d.title.slice(0, 18) + '…' : d.title);
+
+  const nodeMerged = nodeEnter.merge(node);
+
+  nodeMerged.select('circle')
+    .attr('r', d => 6 + Math.min(d.linkCount * 2, 12))
+    .attr('fill', d => d.id === STATE.activeEntryId ? 'var(--accent3)' : 'var(--node-default)');
+
+  nodeMerged.select('text')
+    .text(d => d.title.length > 20 ? d.title.slice(0, 18) + '…' : d.title);
+
+  // Interactions
+  nodeMerged
+    .on('click', (event, d) => {
+      STATE.activeEntryId = d.id;
+      openReader(d.id);
+      updateGraph();
+      updateBrowseList();
+    })
+    .on('mouseover', (event, d) => {
+      const entry = STATE.entries[d.id];
+      if (!entry) return;
+      const tooltip = document.getElementById('tooltip');
+      document.getElementById('tooltipTitle').textContent = entry.title;
+      document.getElementById('tooltipText').textContent = getSnippet(entry.content, 120);
+      tooltip.style.display = 'block';
+      tooltip.style.left = (event.pageX + 12) + 'px';
+      tooltip.style.top = (event.pageY - 10) + 'px';
+      d3.select(event.currentTarget).select('circle').attr('fill', 'var(--node-hover)');
+    })
+    .on('mouseout', (event, d) => {
+      document.getElementById('tooltip').style.display = 'none';
+      d3.select(event.currentTarget).select('circle')
+        .attr('fill', d.id === STATE.activeEntryId ? 'var(--accent3)' : 'var(--node-default)');
+    })
+    .call(d3.drag()
+      .on('start', (event, d) => { if (!event.active) simulation.alphaTarget(0.3).restart(); d.fx = d.x; d.fy = d.y; })
+      .on('drag', (event, d) => { d.fx = event.x; d.fy = event.y; })
+      .on('end', (event, d) => { if (!event.active) simulation.alphaTarget(0); d.fx = null; d.fy = null; })
+    );
+
+  // Update simulation
+  simulation.nodes(nodes);
+  simulation.force('link').links(links);
+  simulation.alpha(0.4).restart();
+}
+
+function ticked() {
+  linkGroup.selectAll('line')
+    .attr('x1', d => d.source.x).attr('y1', d => d.source.y)
+    .attr('x2', d => d.target.x).attr('y2', d => d.target.y);
+  nodeGroup.selectAll('g.node')
+    .attr('transform', d => `translate(${d.x},${d.y})`);
+}
+
+// ===== BROWSE LIST =====
+function updateBrowseList() {
+  const panel = document.getElementById('browsePanel');
+  const entries = Object.values(STATE.entries).sort((a, b) => b.updated - a.updated);
+  const empty = document.getElementById('emptyBrowse');
+
+  if (entries.length === 0) {
+    panel.innerHTML = '';
+    panel.appendChild(empty);
+    empty.style.display = 'flex';
+    return;
+  }
+  if (empty) empty.style.display = 'none';
+
+  panel.innerHTML = entries.map(e => {
+    const links = extractWikiLinks(e.content);
+    const backlinks = getBacklinks(e.id);
+    return `<div class="entry-card${e.id === STATE.activeEntryId ? ' active' : ''}" data-id="${e.id}">
+      <h3>${escapeHtml(e.title)}</h3>
+      <p>${escapeHtml(getSnippet(e.content, 100))}</p>
+      <div class="meta">
+        <span>${formatDate(e.updated)}</span>
+        <span class="link-count">${links.length + backlinks.length} links</span>
+      </div>
+    </div>`;
+  }).join('');
+
+  panel.querySelectorAll('.entry-card').forEach(card => {
+    card.addEventListener('click', () => {
+      const id = card.dataset.id;
+      STATE.activeEntryId = id;
+      openReader(id);
+      updateGraph();
+      updateBrowseList();
+    });
+  });
+}
+
+// ===== READER =====
+function openReader(id) {
+  const entry = STATE.entries[id];
+  if (!entry) return;
+
+  switchTab('reader');
+  const panel = document.getElementById('readerPanel');
+  const backlinks = getBacklinks(id);
+
+  let html = `<h1>${escapeHtml(entry.title)}</h1>`;
+  html += `<div class="reader-meta">Created ${formatDate(entry.created)} · Updated ${formatDate(entry.updated)}</div>`;
+  html += `<div class="reader-content">${renderContent(entry.content)}</div>`;
+
+  if (backlinks.length > 0) {
+    html += `<div class="reader-backlinks"><h3>Backlinks (${backlinks.length})</h3>`;
+    backlinks.forEach(bl => {
+      html += `<div class="backlink-item" data-id="${bl.id}">${escapeHtml(bl.title)}</div>`;
+    });
+    html += '</div>';
+  }
+
+  panel.innerHTML = html;
+
+  // Wire up wiki links
+  panel.querySelectorAll('a.wiki-link').forEach(a => {
+    a.addEventListener('click', (e) => {
+      e.preventDefault();
+      const title = a.dataset.title;
+      const target = findEntryByTitle(title);
+      if (target) {
+        STATE.activeEntryId = target.id;
+        openReader(target.id);
+        updateGraph();
+        updateBrowseList();
+      } else {
+        // Create new entry from link
+        openEditor(null, title);
+      }
+    });
+  });
+
+  // Wire up backlinks
+  panel.querySelectorAll('.backlink-item').forEach(item => {
+    item.addEventListener('click', () => {
+      const id = item.dataset.id;
+      STATE.activeEntryId = id;
+      openReader(id);
+      updateGraph();
+      updateBrowseList();
+    });
+  });
+}
+
+function renderContent(content) {
+  let html = escapeHtml(content);
+  // Wiki links
+  html = html.replace(/\[\[([^\]]+)\]\]/g, (match, title) => {
+    const exists = findEntryByTitle(title);
+    const cls = exists ? 'wiki-link' : 'wiki-link broken';
+    return `<a class="${cls}" data-title="${escapeAttr(title)}" href="#">${escapeHtml(title)}</a>`;
+  });
+  // Bold
+  html = html.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+  // Italic
+  html = html.replace(/\*(.+?)\*/g, '<em>$1</em>');
+  // Code
+  html = html.replace(/`(.+?)`/g, '<code>$1</code>');
+  // Paragraphs
+  html = html.split('\n\n').map(p => `<p>${p.replace(/\n/g, '<br>')}</p>`).join('');
+  return html;
+}
+
+// ===== EDITOR =====
+function openEditor(id, prefillTitle) {
+  switchTab('editor');
+  const titleInput = document.getElementById('editorTitle');
+  const contentArea = document.getElementById('editorContent');
+  const meta = document.getElementById('editorMeta');
+
+  if (id && STATE.entries[id]) {
+    STATE.editingEntryId = id;
+    const entry = STATE.entries[id];
+    titleInput.value = entry.title;
+    contentArea.value = entry.content;
+    meta.textContent = `Editing · Created ${formatDate(entry.created)}`;
+    document.getElementById('deleteEntryBtn').style.display = 'block';
+  } else {
+    STATE.editingEntryId = null;
+    titleInput.value = prefillTitle || '';
+    contentArea.value = '';
+    meta.textContent = 'New entry';
+    document.getElementById('deleteEntryBtn').style.display = 'none';
+  }
+  titleInput.focus();
+}
+
+function saveEntry() {
+  const title = document.getElementById('editorTitle').value.trim();
+  const content = document.getElementById('editorContent').value.trim();
+  if (!title) return;
+
+  if (STATE.editingEntryId && STATE.entries[STATE.editingEntryId]) {
+    const entry = STATE.entries[STATE.editingEntryId];
+    entry.title = title;
+    entry.content = content;
+    entry.updated = Date.now();
+  } else {
+    const id = generateId();
+    STATE.entries[id] = { id, title, content, created: Date.now(), updated: Date.now() };
+    STATE.editingEntryId = id;
+    STATE.activeEntryId = id;
+  }
+
+  saveState();
+  updateGraph();
+  updateBrowseList();
+  openReader(STATE.editingEntryId);
+}
+
+function deleteEntry() {
+  if (!STATE.editingEntryId) return;
+  if (!confirm('Delete this entry?')) return;
+  delete STATE.entries[STATE.editingEntryId];
+  STATE.editingEntryId = null;
+  STATE.activeEntryId = null;
+  saveState();
+  updateGraph();
+  updateBrowseList();
+  switchTab('browse');
+}
+
+// ===== TABS =====
+function switchTab(tab) {
+  STATE.activeTab = tab;
+  document.querySelectorAll('.panel-tab').forEach(t => t.classList.toggle('active', t.dataset.tab === tab));
+  document.getElementById('browsePanel').style.display = tab === 'browse' ? 'block' : 'none';
+  document.getElementById('editorPanel').style.display = tab === 'editor' ? 'flex' : 'none';
+  document.getElementById('readerPanel').style.display = tab === 'reader' ? 'block' : 'none';
+}
+
+// ===== SEARCH =====
+function handleSearch(query) {
+  const results = document.getElementById('searchResults');
+  if (!query) { results.classList.remove('show'); return; }
+  const q = query.toLowerCase();
+  const matches = Object.values(STATE.entries)
+    .filter(e => e.title.toLowerCase().includes(q) || e.content.toLowerCase().includes(q))
+    .slice(0, 8);
+
+  if (matches.length === 0) {
+    results.innerHTML = '<div class="search-result-item" style="color:var(--text2)">No results found</div>';
+  } else {
+    results.innerHTML = matches.map(e =>
+      `<div class="search-result-item" data-id="${e.id}">${escapeHtml(e.title)}</div>`
+    ).join('');
+  }
+  results.classList.add('show');
+
+  results.querySelectorAll('.search-result-item[data-id]').forEach(item => {
+    item.addEventListener('click', () => {
+      const id = item.dataset.id;
+      STATE.activeEntryId = id;
+      openReader(id);
+      updateGraph();
+      updateBrowseList();
+      results.classList.remove('show');
+      document.getElementById('searchInput').value = '';
+    });
+  });
+}
+
+// ===== IMPORT/EXPORT =====
+function exportData() {
+  const data = JSON.stringify(STATE.entries, null, 2);
+  const blob = new Blob([data], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `cognigraph-backup-${new Date().toISOString().slice(0,10)}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function showImportModal() {
+  document.getElementById('importModal').classList.add('show');
+  document.getElementById('importData').value = '';
+  document.getElementById('importData').focus();
+}
+
+function doImport() {
+  try {
+    const data = JSON.parse(document.getElementById('importData').value);
+    Object.assign(STATE.entries, data);
+    saveState();
+    updateGraph();
+    updateBrowseList();
+    document.getElementById('importModal').classList.remove('show');
+  } catch(e) {
+    alert('Invalid JSON data. Please check the format.');
+  }
+}
+
+// ===== THEME =====
+function toggleTheme() {
+  document.body.classList.toggle('light');
+  const isLight = document.body.classList.contains('light');
+  try { localStorage.setItem('cognigraph_theme', isLight ? 'light' : 'dark'); } catch(e) {}
+}
+
+function loadTheme() {
+  try {
+    if (localStorage.getItem('cognigraph_theme') === 'light') {
+      document.body.classList.add('light');
+    }
+  } catch(e) {}
+}
+
+// ===== HELPERS =====
+function escapeHtml(str) {
+  const div = document.createElement('div');
+  div.textContent = str;
+  return div.innerHTML;
+}
+function escapeAttr(str) {
+  return str.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+// ===== INIT =====
+function init() {
+  loadTheme();
+  if (!loadState()) loadStarter();
+  initGraph();
+  updateGraph();
+  updateBrowseList();
+
+  // Event listeners
+  document.getElementById('newEntryBtn').addEventListener('click', () => openEditor(null));
+  document.getElementById('saveEntryBtn').addEventListener('click', saveEntry);
+  document.getElementById('deleteEntryBtn').addEventListener('click', deleteEntry);
+  document.getElementById('exportBtn').addEventListener('click', exportData);
+  document.getElementById('importBtn').addEventListener('click', showImportModal);
+  document.getElementById('cancelImport').addEventListener('click', () =>
+    document.getElementById('importModal').classList.remove('show'));
+  document.getElementById('confirmImport').addEventListener('click', doImport);
+  document.getElementById('themeBtn').addEventListener('click', toggleTheme);
+
+  document.querySelectorAll('.panel-tab').forEach(tab => {
+    tab.addEventListener('click', () => switchTab(tab.dataset.tab));
+  });
+
+  // Search
+  const searchInput = document.getElementById('searchInput');
+  searchInput.addEventListener('input', () => handleSearch(searchInput.value.trim()));
+  searchInput.addEventListener('blur', () => {
+    setTimeout(() => document.getElementById('searchResults').classList.remove('show'), 200);
+  });
+
+  // Keyboard shortcuts
+  document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
+      e.preventDefault();
+      searchInput.focus();
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key === 'n') {
+      e.preventDefault();
+      openEditor(null);
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key === 's' && STATE.activeTab === 'editor') {
+      e.preventDefault();
+      saveEntry();
+    }
+  });
+
+  // Zoom controls
+  document.getElementById('zoomInBtn').addEventListener('click', () => {
+    svg.transition().duration(300).call(zoom.scaleBy, 1.3);
+  });
+  document.getElementById('zoomOutBtn').addEventListener('click', () => {
+    svg.transition().duration(300).call(zoom.scaleBy, 0.7);
+  });
+  document.getElementById('zoomResetBtn').addEventListener('click', () => {
+    svg.transition().duration(500).call(zoom.transform, d3.zoomIdentity);
+    updateGraphCenter();
+  });
+
+  // Double click entry card to edit
+  document.getElementById('browsePanel').addEventListener('dblclick', (e) => {
+    const card = e.target.closest('.entry-card');
+    if (card) openEditor(card.dataset.id);
+  });
+}
+
+init();
+</script>
+</body>
+</html>
